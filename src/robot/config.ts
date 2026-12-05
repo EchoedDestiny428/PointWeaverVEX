@@ -1,3 +1,9 @@
+/** The motion library the code is written for. */
+export type CodeLibrary = "lemlib" | "miklib";
+
+/** The frame code coordinates are written in: standard (centre origin, compass headings) or 4253Z's. */
+export type CodeFrame = "standard" | "4253z";
+
 export interface RobotConfig {
   width: number;
   length: number;
@@ -31,13 +37,18 @@ export interface RobotConfig {
   loaderPushTime?: number;
   logMarks: number;
   mechCode?: number;
+  library?: CodeLibrary;
+  frame?: CodeFrame;
 }
+
+/** The RobotConfig settings that are numbers, which the Robot panel shows as number fields. */
+export type NumericRobotKey = { [K in keyof RobotConfig]-?: Exclude<RobotConfig[K], undefined> extends number ? K : never }[keyof RobotConfig];
 
 /** Where a robot setting shows in the Robot panel. */
 export type RobotGroup = "robot" | "lemlib" | "code";
 
 export const ROBOT_FIELDS: Array<{
-  key: keyof RobotConfig;
+  key: NumericRobotKey;
   label: string;
   unit: string;
   min: number;
@@ -120,4 +131,6 @@ export const DEFAULT_ROBOT: RobotConfig = {
   loaderPush: 45,
 
   loaderPushTime: 600,
+  library: "lemlib",
+  frame: "standard",
 };

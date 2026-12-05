@@ -1,6 +1,6 @@
 # PointWeaver
 
-PointWeaver is a path editor for VEX V5 autons that writes [LemLib](https://github.com/LemLib/LemLib) code (PROS 4 + LemLib 0.5). It's the VEX version of [PointWeaverApp](https://github.com/TASRobotics/PointWeaverApp), the FRC path editor by the same author, and it looks and works like it:
+PointWeaver is a path editor for VEX V5 autons that writes code for [LemLib](https://github.com/LemLib/LemLib) (PROS 4 + LemLib 0.5) or [mikLib](https://github.com/EthanMik/mikLib) (VEXcode). It's the VEX version of [PointWeaverApp](https://github.com/TASRobotics/PointWeaverApp), the FRC path editor by the same author, and it looks and works like it:
 
 - An **auton** is a folder of short **paths**. A path can be reused in many autons, and each use can be turned 180° for the other half of the field.
 - Click and drag points on the Override (2026–27) field. A ghost robot drives the auton through PointWeaver's LemLib simulator.
@@ -8,7 +8,7 @@ PointWeaver is a path editor for VEX V5 autons that writes [LemLib](https://gith
 
 There's nothing to open. Everything saves on its own to `Documents\PointWeaver`.
 
-Most of the code it writes is plain LemLib. A few optional calls are extensions you add to your chassis yourself, or leave out; see [Using it with stock LemLib](#using-it-with-stock-lemlib).
+Most of the code it writes is plain LemLib. A few optional calls are extensions you add to your chassis yourself, or leave out; see [Using it with stock LemLib](#using-it-with-stock-lemlib). For mikLib, see [Code for mikLib](#code-for-miklib).
 
 ## Install
 
@@ -29,7 +29,7 @@ Open **Robot** (bottom left) and fill in the first group with your robot's numbe
 | --- | --- | --- |
 | **Robot** | Size, track width, top speed, acceleration, braking, turn rate and turn acceleration, donut turn rate, and the **Claw** and **Goal** offsets | The ghost drives like your robot, and the offsets decide where the code stops at pins, loaders and goals |
 | **LemLib (from your robot's code)** | The lateral kP, `horizontalDrift`, and the exit ranges from your `lemlib::ControllerSettings` | The ghost times moves the way LemLib ends them, so the estimated timeouts fit |
-| **Code output** | Early exits, the settle before turns, timeout leeway, the loader push, and the optional log and mechanism calls | How the generated code ends moves and what it includes |
+| **Code output** | **Library** (LemLib or mikLib), **Frame** (standard or 4253Z's), early exits, the settle before turns, timeout leeway, the loader push, and the optional log and mechanism calls | Which library and coordinates the code uses, how it ends moves, and what it includes |
 
 Hover a field for what it means. The settings are saved to `Documents\PointWeaver\settings.json` (the `robot` block), and anything not set there uses the defaults in `src/robot/config.ts` (`DEFAULT_ROBOT`):
 
@@ -42,6 +42,7 @@ Hover a field for what it means. The settings are saved to `Documents\PointWeave
 | Turn rate / turn acceleration | 660 °/s / 1950 °/s² | Turn / donut exit | 1° / 1.5° |
 | Donut turn rate | 100 °/s | Settle before turns | 150 ms |
 | Timeout leeway | 100 ms | Loader push | 45/127 for up to 600 ms |
+| Library | LemLib | Frame | Standard |
 
 **Early exits** are written into the code so a stop doesn't wait for LemLib's exit ranges, which a real robot rarely settles inside: a move to a point, pin or loader ends 2 in before it and coasts the rest, and a move into a goal ends 8 in from the goal's centre and coasts in. Set one to 0 to wait for LemLib instead. A point's own **Exit** overrides the robot's.
 
@@ -112,17 +113,17 @@ Each path becomes a function. A turned use gets a second function ending in `_ro
 
 ```cpp
 void corner_rush() {
-    chassis.moveToPoint(43.7, 72.4, 2000);
-    chassis.moveToPose(47.8, 38.9, 180, 2000, {.forwards = false, .maxSpeed = 90});
+    chassis.moveToPoint(-28.3, 0.4, 2000);
+    chassis.moveToPose(-24.2, -33.1, -90, 2000, {.forwards = false, .maxSpeed = 90});
 }
 
 void corner_rush_rot180() {
-    chassis.moveToPoint(100.3, 71.6, 2000);
-    chassis.moveToPose(96.2, 105.1, 0, 2000, {.forwards = false, .maxSpeed = 90});
+    chassis.moveToPoint(28.3, -0.4, 2000);
+    chassis.moveToPose(24.2, 33.1, 90, 2000, {.forwards = false, .maxSpeed = 90});
 }
 
 void run() {
-    chassis.setPose(17.7, 72.4, 0);
+    chassis.setPose(-54.3, 0.4, 90);
     corner_rush();
     corner_rush_rot180();
 }
@@ -146,9 +147,40 @@ Most of the code is plain LemLib 0.5: `moveToPoint`, `moveToPose`, `turnToHeadin
 
 Or add your own versions of these to your chassis class: the code only needs the names and parameters shown in the output.
 
+### Code for mikLib
+
+Set **Library** (under **Robot**) to **mikLib** and the code is written for [mikLib](https://github.com/EthanMik/mikLib), a VEXcode template. The paths and the ghost stay the same; only the calls change:
+
+| LemLib | mikLib |
+| --- | --- |
+| `chassis.setPose(x, y, h)` | `chassis.set_coordinates(x, y, h)` |
+| `chassis.moveToPoint(x, y, ms, {...})` | `chassis.drive_to_point(x, y, {.direction = vex::directionType::fwd, ..., .timeout = ms})` |
+| `chassis.moveToPose(x, y, h, ms, {...})` | `chassis.drive_to_pose(x, y, h, {...})` |
+| `chassis.turnToHeading(h, ms, {...})` | `chassis.turn_to_angle(h, {...})` |
+| `chassis.turnToPoint(x, y, ms, {.forwards = false})` | `chassis.turn_to_point(x, y, {.angle_offset = 180, ...})` |
+| `.maxSpeed` / `.minSpeed` (out of 127) | `.max_voltage` / `.min_voltage` (volts out of 12) |
+| `.earlyExitRange` | `.exit_error` |
+| `chassis.waitUntil(d)`, `waitUntilDone()`, `cancelMotion()` | `chassis.wait_until(d)`, `chassis.wait()`, `chassis.cancel_motion()` |
+| `pros::delay(ms)` | `wait(ms, msec)` |
+
+mikLib's motions wait until they're done by default, so a motion only gets `.wait = false` when something has to run alongside it (a `wait_until` slowdown, a delay, a mechanism call). The code then calls `chassis.wait()` before the next motion, because mikLib doesn't queue motions the way LemLib does.
+
+A few things work differently:
+
+- **Frame**: mikLib's odometry uses compass headings, so mikLib code is always in the standard frame.
+- **Donut**: mikLib has no orbit turn, so a donut point is written as `turn_to_angle`, turning in place. Use **Turn** instead for mikLib.
+- **Goal reset**: written as a `chassis.set_coordinates` that puts the robot the **Goal** offset from the goal along its heading. There's no push into the goal first.
+- **Loader and pin pushes**: written as `drive_with_voltage` for the push's full time, then `stop_drive(hold)`. mikLib can't push until the robot stops.
+- **Ghost timing**: the ghost still drives with its LemLib model, so for mikLib's PID motions the estimated timeouts are close but approximate. Tune the **Robot** group from your robot as usual.
+
 ### Field frame
 
-(0, 0) is the corner on blue's right as they face red. X and Y run from 0 to 144 in, with +X from the blue wall to the red wall. Heading 0 faces red and turns clockwise, so heading 90 faces −Y. On screen, blue is on the left.
+**Frame** (under **Robot**) picks the coordinates the code is written in:
+
+- **Standard** (the default): (0, 0) is the field's centre, X and Y run from −72 to 72 in, +X from the blue wall toward red and +Y to blue's left as they face red. Heading 0 is +Y and turns clockwise, as LemLib and mikLib expect. On screen, +X is right and +Y is up.
+- **4253Z's**: (0, 0) is the corner on blue's right as they face red, X and Y run from 0 to 144 in, and heading 0 faces red (+X), turning clockwise. This only lines up on a robot whose code converts it, as team 4253Z's does.
+
+PointWeaver's own screen and paths always use 0 to 144; the frame only changes the numbers in the code.
 
 ## Files
 
@@ -196,7 +228,7 @@ npm test
 electron/        desktop shell: window, Documents\PointWeaver storage (main + preload)
 src/
   App.tsx        the editor: sidebar, field, toolbar, right panel (React)
-  editor/        autons and paths: types, path operations, LemLib code generator, ghost, storage
+  editor/        autons and paths: types, path operations, code generator (LemLib, mikLib), ghost, storage
   features/      sidebar, field canvas and toolbar, point list, inspector, auton panel, code view
   hooks/         library state (undo, autosave), playback, theme
   components/    icons, number fields, toggles, menus

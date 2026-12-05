@@ -585,6 +585,10 @@ button.crumb:hover {
   align-items: center;
 }
 
+.drawer-wide {
+  grid-column: 1 / -1;
+}
+
 .drawer-label {
   grid-column: 1 / -1;
   margin-top: 4px;

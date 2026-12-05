@@ -3,8 +3,10 @@ import { DEFAULTS } from './types';
 import {
   actionOf, arrivals, headingOf, resolveParams, restOf, startOf, stepView, wrapDeg, type Offsets, type ResolvedParams,
 } from './pathOps';
-import { targetById, where } from './targets';
+import { targetById } from './targets';
 import { goalTier, MECH_LEVEL_MAX, MECH_LEVEL_MIN, mechFits } from './mech';
+import { toMikLib } from './miklib';
+import type { CodeFrame, CodeLibrary } from '../robot/config';
 
 /** A robot pose: x and y in inches, theta in degrees. */
 
@@ -18,6 +20,21 @@ export interface Pose {
 export type FrameMap = (p: Pose) => Pose;
 
 const identity: FrameMap = p => p;
+
+/** The standard frame: origin at the field's centre, +X toward red, compass headings (0 is +Y, clockwise). */
+export const STANDARD_FRAME: FrameMap = p => ({ x: p.x - 72, y: p.y - 72, theta: p.theta + 90 });
+
+/** The frame code is written in; mikLib's odometry is compass-based, so its code is always in the standard frame. */
+export const outputFrame = (opts: Pick<CodeOptions, 'frame' | 'library'>): CodeFrame =>
+  opts.library === 'miklib' ? 'standard' : opts.frame ?? '4253z';
+
+const frameMap = (frame: CodeFrame): FrameMap => (frame === 'standard' ? STANDARD_FRAME : identity);
+
+/** A spot's coordinates as written in the code's frame, for comments: (x, y) to one decimal. */
+const whereIn = (map: FrameMap, t: { x: number; y: number }) => {
+  const p = map({ x: t.x, y: t.y, theta: 0 });
+  return `(${Math.round(p.x * 10) / 10}, ${Math.round(p.y * 10) / 10})`;
+};
 
 /**
  * What a generated line does, so the ghost's timings can be matched back to it. mech: an elevator action's lines (the
@@ -110,6 +127,8 @@ export interface CodeOptions extends Offsets {
   exits?: EarlyExits | null;
   telemetry?: boolean;
   mech?: boolean;
+  frame?: CodeFrame;
+  library?: CodeLibrary;
 }
 
 export const RESEAT_MAX_CORRECTION = 3;
@@ -356,7 +375,7 @@ function pathLines(def: PathDefinition, step: number, opts: PathOpts): Line[] {
     };
     const facing = a.faced ? `facing point ${i + 1}` : '';
     const comment = [
-      !t ? '' : t.kind === 'goal' ? t.label : `claw on ${t.label} ${where(t)}`,
+      !t ? '' : t.kind === 'goal' ? t.label : `claw on ${t.label} ${whereIn(map, t)}`,
       action === 'pose' ? facing : '',
       noteText(p.note),
     ].filter(Boolean).join(', ');
@@ -519,15 +538,24 @@ const fn = (name: string, body: string[], comment?: string) => [
   ...(body.length ? [...body.map(l => `    ${l}`), '}'] : []),
 ];
 
-const FRAME_NOTE = '// Field frame: (0, 0) is the corner on blue\'s right, +X toward red, heading 0 faces red, clockwise. Inches.';
+/** The comment at the top of the code that says which frame (and library) it's written for. */
+const frameNote = (opts: CodeOptions): string[] => [
+  outputFrame(opts) === 'standard'
+    ? '// Standard frame: (0, 0) is the field\'s centre, +X toward red, +Y to blue\'s left, heading 0 is +Y, clockwise. Inches.'
+    : '// 4253Z\'s frame: (0, 0) is the corner on blue\'s right, +X toward red, heading 0 faces red, clockwise. Inches.',
+  ...(opts.library === 'miklib' ? ['// Written for mikLib (VEXcode).'] : []),
+];
+
+/** The code as LemLib calls, or rewritten for mikLib. */
+const inLibrary = (code: string, opts: CodeOptions) => (opts.library === 'miklib' ? toMikLib(code) : code);
 
 /** One path on its own, as a function. */
 export function pathCode(name: string, def: PathDefinition, opts: CodeOptions): string {
   const lines = pathLines(def, 0, {
-    setPose: !!def.resetPose, map: identity, offsets: opts, estimates: opts.estimates?.(def), mode: 'code', exits: opts.exits, mech: opts.mech,
+    setPose: !!def.resetPose, map: frameMap(outputFrame(opts)), offsets: opts, estimates: opts.estimates?.(def), mode: 'code', exits: opts.exits, mech: opts.mech,
   }).map(l => l.text);
   const body = opts.telemetry ? withMarks(lines, 1000) : lines;
-  return [`// ${name}, made in PointWeaver.`, FRAME_NOTE, '', ...fn(cppName(name), body)].join('\n') + '\n';
+  return inLibrary([`// ${name}, made in PointWeaver.`, ...frameNote(opts), '', ...fn(cppName(name), body)].join('\n') + '\n', opts);
 }
 
 /** Where a path leaves the robot (after any reset or donut), and which way it faces. */
@@ -617,7 +645,8 @@ export function autonCode(name: string, auton: AutonDefinition, paths: Record<st
     return id;
   };
 
-  const out: string[] = [`// ${name}, made in PointWeaver.`, FRAME_NOTE];
+  const map = frameMap(outputFrame(opts));
+  const out: string[] = [`// ${name}, made in PointWeaver.`, ...frameNote(opts)];
   const written = new Set<string>();
   const calls: string[] = [];
   let at: Pose | null = null;
@@ -632,7 +661,7 @@ export function autonCode(name: string, auton: AutonDefinition, paths: Record<st
     const id = `${nameOf(step.path)}${step.rotate ? '_rot180' : ''}`;
     const view = stepView(def, step);
     const lead = leadIn(at, view, k, {
-      setPose: false, map: identity, offsets: opts, mode: 'code', label: `${id}()`, exits: opts.exits,
+      setPose: false, map, offsets: opts, mode: 'code', label: `${id}()`, exits: opts.exits,
       leadInEstimate: alone => opts.estimates?.(alone)?.get('1:move'),
     }).map(l => l.text);
     calls.push(...lead);
@@ -647,7 +676,7 @@ export function autonCode(name: string, auton: AutonDefinition, paths: Record<st
     if (!written.has(id)) {
       written.add(id);
       const lines = pathLines(view, k, {
-        setPose: !!def.resetPose, map: identity, offsets: opts, estimates: opts.estimates?.(def), mode: 'code', exits: opts.exits, mech: opts.mech,
+        setPose: !!def.resetPose, map, offsets: opts, estimates: opts.estimates?.(def), mode: 'code', exits: opts.exits, mech: opts.mech,
       }).map(l => l.text);
       leavesStopped.set(id, stoppedAfter(lines));
       const body = opts.telemetry ? withMarks(lines, written.size * 1000) : lines;
@@ -661,19 +690,19 @@ export function autonCode(name: string, auton: AutonDefinition, paths: Record<st
   const run: string[] = [];
   if (firstDef?.points.length && !firstDef.resetPose) {
     const view = stepView(firstDef, first);
-    const a = startOf(arrivals(view, opts)[0]);
+    const a = map(startOf(arrivals(view, opts)[0]));
     run.push(`chassis.setPose(${num(a.x)}, ${num(a.y)}, ${num(wrapDeg(a.theta))});`);
     run.push(...mechAtStart(mechOf(view.points[0], opts.mech, 0), view.points[0].target));
   }
   run.push(...calls);
   if (!opts.telemetry) {
     out.push('', ...fn('run', run));
-    return out.join('\n') + '\n';
+    return inLibrary(out.join('\n') + '\n', opts);
   }
   const marked = withMarks(run, 0);
   const hash = codeHash([...out, ...marked].join('\n'));
   out.push('', ...fn('run', [`telemetry::route(${JSON.stringify(`${name} #${hash}`)});`, ...marked]));
-  return out.join('\n') + '\n';
+  return inLibrary(out.join('\n') + '\n', opts);
 }
 
 /** Steps to simulate: a path and whether it's turned around. */

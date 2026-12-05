@@ -1,13 +1,13 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { LibraryState } from '../../hooks/useLibrary';
 import type { Theme } from '../../hooks/useTheme';
-import { ROBOT_FIELDS, type RobotConfig } from '../../robot/config';
+import { ROBOT_FIELDS, type CodeFrame, type CodeLibrary, type NumericRobotKey, type RobotConfig } from '../../robot/config';
 import { store } from '../../editor/store';
 import { LOADERS, LOADER_NOMINAL, type LoaderOffsets } from '../../editor/targets';
 import { folderOf, leafOf } from '../../editor/names';
 import type { AutonDefinition } from '../../editor/types';
 import { Icon, IconButton } from '../../components/Icon';
-import { NumberField } from '../../components/Controls';
+import { NumberField, Segmented } from '../../components/Controls';
 import { MenuButton } from '../../components/Menu';
 
 interface Props {
@@ -380,6 +380,16 @@ function FieldDrawer({ offsets, setOffset, open }: {
   );
 }
 
+const LIBRARIES: { value: CodeLibrary; label: string; title: string }[] = [
+  { value: 'lemlib', label: 'LemLib', title: 'PROS + LemLib 0.5' },
+  { value: 'miklib', label: 'mikLib', title: 'VEXcode + mikLib (always the standard frame)' },
+];
+
+const FRAMES: { value: CodeFrame; label: string; title: string }[] = [
+  { value: 'standard', label: 'Standard', title: '(0, 0) at the field centre, +X toward red, heading 0 is +Y, clockwise' },
+  { value: '4253z', label: "4253Z's", title: "(0, 0) at the corner on blue's right, +X toward red, heading 0 faces red, clockwise" },
+];
+
 /**
  * The ghost's robot: size and how fast it drives. The settings slide up out of the Robot header (a drawer above it)
  * so the header and its buttons never move.
@@ -390,7 +400,7 @@ function RobotSection({ robot, setRobot, open, onToggle }: {
   open: boolean;
   onToggle: () => void;
 }) {
-  const short: Record<keyof RobotConfig, string> = {
+  const short: Record<NumericRobotKey, string> = {
     width: 'Width', length: 'Length', trackWidth: 'Track', maxSpeed: 'Speed', acceleration: 'Accel', deceleration: 'Braking',
     maxTurnRate: 'Turn', turnAcceleration: 'Turn accel', clawOffset: 'Claw', goalOffset: 'Goal', timeoutLeeway: 'Leeway', donutRate: 'Donut', horizontalDrift: 'Drift',
     linearSmallError: 'Move small', linearSmallTime: 'for', linearLargeError: 'Move large', linearLargeTime: 'for',
@@ -416,6 +426,15 @@ function RobotSection({ robot, setRobot, open, onToggle }: {
             <span className="drawer-label" title="How the generated code ends moves, pushes and estimates timeouts">
               Code output
             </span>
+            <div className="drawer-wide">
+              <Segmented<CodeLibrary> label="Library" value={robot.library ?? 'lemlib'} options={LIBRARIES}
+                onChange={library => setRobot({ library })} />
+            </div>
+            <div className="drawer-wide">
+              <Segmented<CodeFrame> label="Frame" value={(robot.library ?? 'lemlib') === 'miklib' ? 'standard' : robot.frame ?? 'standard'}
+                options={(robot.library ?? 'lemlib') === 'miklib' ? FRAMES.filter(f => f.value === 'standard') : FRAMES}
+                onChange={frame => setRobot({ frame })} />
+            </div>
             {ROBOT_FIELDS.filter(f => f.group === 'code').map(field)}
           </div>
         </div>

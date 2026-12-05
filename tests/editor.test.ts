@@ -137,7 +137,7 @@ describe('code', () => {
   it('uses moveToPose for a heading and moveToPoint without one, and resets at a goal before a donut', () => {
     expect(pathCode('Score', score, opts)).toBe([
       '// Score, made in PointWeaver.',
-      "// Field frame: (0, 0) is the corner on blue's right, +X toward red, heading 0 faces red, clockwise. Inches.",
+      "// 4253Z's frame: (0, 0) is the corner on blue's right, +X toward red, heading 0 faces red, clockwise. Inches.",
       '',
       'void score() {',
       '    chassis.moveToPoint(48, 72, 1500);',

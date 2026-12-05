@@ -151,6 +151,7 @@ export default function App() {
   const code = useMemo(() => {
     const opts = {
       clawOffset: robot.clawOffset, goalOffset: robot.goalOffset, exits: exitsOf(robot), telemetry: robot.logMarks >= 1, mech: (robot.mechCode ?? 0) >= 1,
+      frame: robot.frame ?? 'standard', library: robot.library ?? 'lemlib',
       estimates: (def: PathDefinition) => estimatesFor(def, robot),
     };
     if (currentAutonName && currentAuton) return autonCode(currentAutonName, currentAuton, paths, { ...opts, estimates: autonEstimates ?? opts.estimates });
