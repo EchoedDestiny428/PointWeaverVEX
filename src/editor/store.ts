@@ -60,7 +60,7 @@ const check = async (p: Promise<Result>) => {
   return res;
 };
 
-/** Files in Documents/PointWeaver, through the desktop app. */
+/** Files in the data folder (see electron/docs.ts dataDir), through the desktop app. */
 function desktopStore(api: Bridge): Store {
   return {
     load: async () => (await check(api.load())) as unknown as Loaded,

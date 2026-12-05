@@ -6,7 +6,7 @@ PointWeaver is a path editor for VEX V5 autons that writes code for [LemLib](htt
 - Click and drag points on the Override (2026–27) field. A ghost robot drives the auton through PointWeaver's LemLib simulator.
 - The **Output code** tab has the auton's code, ready to copy into the robot project.
 
-There's nothing to open. Everything saves on its own to `Documents\PointWeaver`.
+There's nothing to open. Everything saves on its own (see [Files](#files)).
 
 Most of the code it writes is plain LemLib. A few optional calls are extensions you add to your chassis yourself, or leave out; see [Using it with stock LemLib](#using-it-with-stock-lemlib). For mikLib, see [Code for mikLib](#code-for-miklib).
 
@@ -31,7 +31,7 @@ Open **Robot** (bottom left) and fill in the first group with your robot's numbe
 | **LemLib (from your robot's code)** | The lateral kP, `horizontalDrift`, and the exit ranges from your `lemlib::ControllerSettings` | The ghost times moves the way LemLib ends them, so the estimated timeouts fit |
 | **Code output** | **Library** (LemLib or mikLib), **Frame** (standard or 4253Z's), early exits, the settle before turns, timeout leeway, the loader push, and the optional log and mechanism calls | Which library and coordinates the code uses, how it ends moves, and what it includes |
 
-Hover a field for what it means. The settings are saved to `Documents\PointWeaver\settings.json` (the `robot` block), and anything not set there uses the defaults in `src/robot/config.ts` (`DEFAULT_ROBOT`):
+Hover a field for what it means. The settings are saved to `settings.json` in the [data folder](#files) (the `robot` block), and anything not set there uses the defaults in `src/robot/config.ts` (`DEFAULT_ROBOT`):
 
 | Setting | Default | Setting | Default |
 | --- | --- | --- | --- |
@@ -184,16 +184,25 @@ PointWeaver's own screen and paths always use 0 to 144; the frame only changes t
 
 ## Files
 
-Everything is plain JSON in `Documents\PointWeaver`. Click the folder button at the top left to open it.
+Everything is plain JSON in a data folder; the folder button at the top left opens it. Each copy has its own:
+
+| Run as | Data folder |
+| --- | --- |
+| From source | `data\` in the repo (git-ignored) |
+| Portable exe | `PointWeaver data\` next to the exe |
+| Installed | `Documents\PointWeaver\` |
 
 ```
-Documents\PointWeaver\
+<data folder>\
   autons\<name>.json   the paths an auton runs, in order: [{ "path": "corner rush", "rotate": true }, ...]
   paths\<name>.json    a path's points and LemLib settings (a path in a folder is paths\<folder>\<name>.json)
   settings.json        the robot settings and this field's loader offsets
+  .app\                the window's cache (not when installed)
 ```
 
 Autons refer to paths by name, so renaming a path in the app updates every auton that uses it. In a plain browser (`npm run dev`), everything is kept in the browser's storage instead.
+
+Names use letters, numbers, spaces, `-` and `_`, but not Windows' reserved names (`con`, `nul`, `com1`, ...). On load, PointWeaver lists anything it skipped, and keeps an unreadable `settings.json` as `settings.unreadable-<time>.json`.
 
 ## Log tuning reports
 
@@ -225,7 +234,7 @@ npm test
 ### Layout
 
 ```
-electron/        desktop shell: window, Documents\PointWeaver storage (main + preload)
+electron/        desktop shell: window, storage in the data folder (main + preload)
 src/
   App.tsx        the editor: sidebar, field, toolbar, right panel (React)
   editor/        autons and paths: types, path operations, code generator (LemLib, mikLib), ghost, storage

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AutonDefinition, AutonStep, Library, PathDefinition } from '../editor/types';
-import { inFolder, normalizeName } from '../editor/names';
+import { inFolder, nameAdvice, normalizeName } from '../editor/names';
 import { rotate180, syncSpots } from '../editor/pathOps';
 import { setLoaderOffsets, type LoaderOffsets } from '../editor/targets';
 import { store, type DocKind, type Settings } from '../editor/store';
@@ -141,7 +141,7 @@ export function useLibrary() {
           robotRef.current = { ...DEFAULT_ROBOT, ...res.settings.robot };
           setRobotState(robotRef.current);
         }
-        if (res.skipped?.length) alert(`Skipped unreadable files:\n${res.skipped.join('\n')}`);
+        if (res.skipped?.length) alert(`Some files weren't loaded:\n${res.skipped.join('\n')}`);
         const f = readFocus();
         const ok = f?.kind === 'path' ? f.path in paths
           : f?.kind === 'auton' ? f.auton in autons
@@ -293,9 +293,9 @@ export function useLibrary() {
     const name = normalizeName(raw);
     if (name === except) return null;
     if (!name) {
-      alert(kind === 'path'
+      alert(nameAdvice(raw, kind === 'path'
         ? 'Use letters, numbers, spaces, - or _ (and / to put it in a folder, like "skills 148/start")'
-        : 'Use letters, numbers, spaces, - or _');
+        : 'Use letters, numbers, spaces, - or _'));
       return null;
     }
     if (kind === 'auton' && name.includes('/')) {
@@ -423,7 +423,7 @@ export function useLibrary() {
   const renameFolder = async (oldFolder: string, raw: string) => {
     const folder = normalizeName(raw);
     if (!folder) {
-      if (raw.trim()) alert('Use letters, numbers, spaces, - or _ (and / for a folder in a folder)');
+      if (raw.trim()) alert(nameAdvice(raw, 'Use letters, numbers, spaces, - or _ (and / for a folder in a folder)'));
       return;
     }
     if (folder === oldFolder) return;
@@ -513,7 +513,7 @@ export function useLibrary() {
     window.clearTimeout(settingsTimer.current);
     settingsTimer.current = window.setTimeout(() => {
       const settings: Settings = { robot: { ...robotRef.current }, field: { loaderOffsets: { ...loaderOffsetsRef.current } } };
-      store.writeSettings(settings).catch(e => console.error('settings write failed', e));
+      store.writeSettings(settings).catch(e => alert(`Couldn't save the settings: ${(e as Error).message}`));
     }, SAVE_DELAY);
   };
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allFolders, buildTree, folderOf, inFolder, leafOf, NAME_RE, normalizeName } from "../src/editor/names";
+import { allFolders, buildTree, folderOf, inFolder, leafOf, NAME_RE, nameAdvice, normalizeName, reservedPart } from "../src/editor/names";
 import { cppName } from "../src/editor/codegen";
 
 describe("path names with folders", () => {
@@ -10,6 +10,14 @@ describe("path names with folders", () => {
     for (const bad of ["", "/a", "a/", "a//b", "a/../b", "a.b", "a\\b", "x/ /y"]) expect(normalizeName(bad)).toBeNull();
     expect(NAME_RE.test("a/b")).toBe(true);
     expect(NAME_RE.test("../a")).toBe(false);
+  });
+
+  it("refuses the names Windows keeps for itself, and says so", () => {
+    for (const bad of ["con", "NUL", " aux ", "skills/com1", "lpt9/x"]) expect(normalizeName(bad)).toBeNull();
+    for (const ok of ["console", "com10", "nul 2", "my con"]) expect(normalizeName(ok)).toBe(ok);
+    expect(reservedPart("skills/Com1/start")).toBe("Com1");
+    expect(nameAdvice("skills/nul", "Use letters")).toBe('"nul" is a name Windows keeps for itself, so pick another');
+    expect(nameAdvice("a.b", "Use letters")).toBe("Use letters");
   });
 
   it("splits and moves names", () => {

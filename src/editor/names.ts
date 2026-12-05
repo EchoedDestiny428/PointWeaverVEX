@@ -1,13 +1,24 @@
 const SEGMENT = '[A-Za-z0-9_\\- ]+';
 export const NAME_RE = new RegExp(`^${SEGMENT}(?:/${SEGMENT})*$`);
 
+const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+
+/** The first part of a name that Windows keeps for itself (con, nul, com1, ...), so no file or folder can have it. */
+export const reservedPart = (raw: string) => raw.split('/').map(s => s.trim()).find(s => RESERVED.test(s)) ?? null;
+
 /** Tidies what someone typed: spaces squeezed and trimmed around each /. null when it isn't a usable name. */
 export function normalizeName(raw: string): string | null {
   const parts = raw.split('/').map(s => s.trim().replace(/\s+/g, ' '));
   if (parts.some(p => !p)) return null;
   const name = parts.join('/');
-  return NAME_RE.test(name) ? name : null;
+  return NAME_RE.test(name) && !reservedPart(name) ? name : null;
 }
+
+/** What to tell someone whose name normalizeName refused; hint is the usual rule for that kind of name. */
+export const nameAdvice = (raw: string, hint: string) => {
+  const reserved = reservedPart(raw);
+  return reserved ? `"${reserved}" is a name Windows keeps for itself, so pick another` : hint;
+};
 
 /** "a/b/c" -> "a/b"; "" for a name with no folder */
 export const folderOf = (name: string) => (name.includes('/') ? name.slice(0, name.lastIndexOf('/')) : '');

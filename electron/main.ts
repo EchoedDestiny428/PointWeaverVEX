@@ -1,16 +1,17 @@
 import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeTheme, shell } from "electron";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { deleteDoc, fileFor, readAll, renameDoc, writeJson } from "./docs.js";
+import { dataDir, deleteDoc, fileFor, readAll, readSettings, renameDoc, settingsFile, writeJson } from "./docs.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const devServer = process.argv.includes("--dev") ? "http://localhost:5173" : null;
 
 let win: BrowserWindow | null = null;
 
-const storeDir = (): string => path.join(app.getPath("documents"), "PointWeaver");
-const settingsFile = (): string => path.join(storeDir(), "settings.json");
+const portableDir = process.env.PORTABLE_EXECUTABLE_DIR;
+const storeDir = dataDir({ packaged: app.isPackaged, appPath: app.getAppPath(), portableDir, documents: app.getPath("documents") });
+if (!app.isPackaged || portableDir) app.setPath("userData", path.join(storeDir, ".app"));
 
 /** Wrap a handler so it always resolves to its result or { error }. */
 function handle(channel: string, fn: (...args: unknown[]) => unknown): void {
@@ -25,30 +26,23 @@ function handle(channel: string, fn: (...args: unknown[]) => unknown): void {
 
 handle("store:load", () => {
   const skipped: string[] = [];
-  const paths = readAll(storeDir(), "path", skipped);
-  const autons = readAll(storeDir(), "auton", skipped);
-  let settings: unknown = null;
-  if (existsSync(settingsFile())) {
-    try {
-      settings = JSON.parse(readFileSync(settingsFile(), "utf8"));
-    } catch (e) {
-      skipped.push(`settings.json: ${(e as Error).message}`);
-    }
-  }
-  return { dir: storeDir(), paths, autons, settings, skipped };
+  const paths = readAll(storeDir, "path", skipped);
+  const autons = readAll(storeDir, "auton", skipped);
+  const settings = readSettings(storeDir, skipped);
+  return { dir: storeDir, paths, autons, settings, skipped };
 });
 
-handle("store:write", (kind, name, data) => writeJson(fileFor(storeDir(), kind, name), data));
+handle("store:write", (kind, name, data) => writeJson(fileFor(storeDir, kind, name), data));
 
-handle("store:delete", (kind, name) => deleteDoc(storeDir(), kind, name));
+handle("store:delete", (kind, name) => deleteDoc(storeDir, kind, name));
 
-handle("store:rename", (kind, from, to) => renameDoc(storeDir(), kind, from, to));
+handle("store:rename", (kind, from, to) => renameDoc(storeDir, kind, from, to));
 
-handle("store:writeSettings", (data) => writeJson(settingsFile(), data));
+handle("store:writeSettings", (data) => writeJson(settingsFile(storeDir), data));
 
 handle("store:reveal", async () => {
-  mkdirSync(storeDir(), { recursive: true });
-  const err = await shell.openPath(storeDir());
+  mkdirSync(storeDir, { recursive: true });
+  const err = await shell.openPath(storeDir);
   if (err) throw new Error(err);
 });
 
@@ -64,7 +58,7 @@ ipcMain.on("store:flushSync", (event, writes: unknown) => {
   try {
     if (Array.isArray(writes)) {
       for (const w of writes as Array<{ kind: unknown; name: unknown; data: unknown }>) {
-        writeJson(fileFor(storeDir(), w.kind, w.name), w.data);
+        writeJson(fileFor(storeDir, w.kind, w.name), w.data);
       }
     }
     event.returnValue = true;
